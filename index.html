@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kino Hub TV Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@900&display=swap');
+        
+        body, html { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            background: #000; color: white; 
+            font-family: 'Outfit', sans-serif; 
+            overflow: hidden; 
+        }
+        
+        #video-container { 
+            width: 100vw; height: 100vh; 
+            position: relative; background: #000; 
+        }
+
+        video { 
+            width: 100% !important; height: 100% !important; 
+            object-fit: contain; position: absolute; top: 0; left: 0;
+        }
+
+        .ui-layer { 
+            position: absolute; inset: 0; z-index: 100; 
+            display: flex; flex-direction: column; 
+            justify-content: space-between; padding: 40px; 
+            background: linear-gradient(to bottom, rgba(0,0,0,0.7) 0%, transparent 20%, transparent 80%, rgba(0,0,0,0.7) 100%);
+            transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1); 
+        }
+
+        /* Stil za fokusirano dugme na TV-u */
+        .btn:focus { 
+            background: #ffffff !important; 
+            color: #000000 !important; 
+            transform: scale(1.15);
+            outline: none;
+            box-shadow: 0 0 25px rgba(255,255,255,0.5);
+        }
+
+        .btn { 
+            background: #2563eb; padding: 18px 30px; 
+            border-radius: 15px; font-weight: 900; 
+            text-transform: uppercase; cursor: pointer; 
+            font-size: 14px; border: none; color: white;
+            transition: all 0.2s;
+            pointer-events: auto;
+        }
+        
+        .btn-exit { background: #dc2626; }
+        .hidden { display: none !important; }
+        .opacity-0 { opacity: 0; pointer-events: none !important; }
+
+        #sync-modal { 
+            position: fixed; inset: 0; background: #000; 
+            z-index: 500; display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; 
+        }
+    </style>
+</head>
+<body>
+
+    <div id="setup" class="fixed inset-0 bg-zinc-950 z-[1000] flex items-center justify-center p-4">
+        <div class="text-center space-y-8 w-full max-w-sm">
+            <h1 class="text-6xl font-black italic text-blue-600 uppercase">KINO HUB</h1>
+            <input id="room-id" type="text" placeholder="KOD SOBE" autofocus
+                class="w-full p-6 bg-zinc-900 border-4 border-zinc-800 rounded-3xl text-center font-black text-3xl text-white outline-none focus:border-blue-600 uppercase transition-all">
+            <button id="join-btn" onclick="initViewer()" class="w-full btn py-6 text-xl tracking-widest">PRIDRUŽI SE</button>
+        </div>
+    </div>
+
+    <div id="video-container">
+        <video id="v" playsinline></video>
+        
+        <div id="ui" class="ui-layer opacity-0">
+            <div class="flex justify-between items-start">
+                <button id="exit-btn" onclick="location.reload()" class="btn btn-exit">IZLAZ (Back)</button>
+                <div class="flex gap-4">
+                    <button id="fmt-btn" onclick="forceFormat()" class="btn">FORMAT (OK)</button>
+                    <button id="fs-btn" onclick="toggleFS()" class="btn">PUNI EKRAN</button>
+                </div>
+            </div>
+            <div class="text-center">
+                <p id="status-text" class="text-sm font-bold text-white/40 uppercase tracking-[0.5em]">POVEZANO - TV NAČIN RADA</p>
+            </div>
+        </div>
+
+        <div id="sync-modal" class="hidden">
+            <h2 class="text-4xl font-black mb-10 uppercase italic">SIGNAL SPREMAN</h2>
+            <button id="start-btn" class="btn px-20 py-8 text-2xl shadow-2xl" onclick="startKino()">POKRENI (Pritisni OK)</button>
+        </div>
+    </div>
+
+    <script>
+        let p, room, currentFmt = 0;
+        const v = document.getElementById('v'), ui = document.getElementById('ui');
+        let uiTimeout;
+
+        function initViewer() {
+            room = document.getElementById('room-id').value.trim().toLowerCase();
+            if(!room) return;
+            document.getElementById('setup').classList.add('hidden');
+
+            const viewerId = `${room}-v${Math.floor(Math.random()*9999)}`;
+            p = new Peer(viewerId, {
+                config: {'iceServers': [{ urls: 'stun:stun.l.google.com:19302' }]}
+            });
+
+            p.on('open', () => p.connect(`${room}-h`));
+            p.on('call', call => {
+                call.answer();
+                call.on('stream', s => {
+                    v.srcObject = s;
+                    document.getElementById('sync-modal').classList.remove('hidden');
+                    document.getElementById('start-btn').focus();
+                });
+            });
+        }
+
+        function forceFormat() {
+            const fmts = ['contain', 'fill', 'cover'];
+            currentFmt = (currentFmt + 1) % fmts.length;
+            v.style.objectFit = fmts[currentFmt];
+            document.getElementById('status-text').innerText = "FORMAT PROMIJENJEN: " + fmts[currentFmt].toUpperCase();
+            showUI();
+        }
+
+        function toggleFS() {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+            else document.exitFullscreen();
+            showUI();
+        }
+
+        function startKino() {
+            document.getElementById('sync-modal').classList.add('hidden');
+            v.play().catch(() => { v.muted = true; v.play(); });
+            showUI();
+        }
+
+        function showUI() {
+            ui.classList.remove('opacity-0');
+            // Automatski fokusiraj izlaz da daljinski ima gdje "stati"
+            document.getElementById('exit-btn').focus();
+            
+            clearTimeout(uiTimeout);
+            uiTimeout = setTimeout(() => {
+                ui.classList.add('opacity-0');
+                // Makni fokus sa dugmadi da ne bi ostali u fokusu dok su skriveni
+                document.activeElement.blur();
+            }, 5000);
+        }
+
+        // KLJUČNO ZA TV: Slušanje bilo koje tipke na daljinskom
+        window.addEventListener('keydown', (e) => {
+            // Ako je UI skriven, bilo koja tipka ga vraća
+            if (ui.classList.contains('opacity-0')) {
+                showUI();
+                // Spriječi da prva tipka odmah uradi nešto (npr. izađe)
+                if(e.key === "Enter" || e.key === "OK" || e.keyCode === 13) {
+                    e.preventDefault();
+                }
+            }
+            
+            // Handle Back tipku na daljinskom (obično Escape ili keyCode 8/27/10009)
+            if (e.key === "Escape" || e.key === "Back" || e.keyCode === 27 || e.keyCode === 8) {
+                if (!ui.classList.contains('opacity-0')) {
+                    location.reload();
+                } else {
+                    showUI();
+                }
+            }
+        });
+
+        // Eventi za miša/touch (ako se koristi mobilni kao TV box)
+        window.addEventListener('mousemove', showUI);
+        window.addEventListener('touchstart', showUI);
+
+        // Inicijalni fokus za unos koda
+        window.onload = () => document.getElementById('room-id').focus();
+    </script>
+</body>
+</html>
